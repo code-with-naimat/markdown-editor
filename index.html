@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  PREMIUM MARKDOWN EDITOR
+  Brand: Naimat Web Coding
+  ------------------------------------------------------------
+  Features:
+    - Split-pane editor with live, sanitized preview
+    - Formatting toolbar (bold, italic, headings, lists, links,
+      images, code, quote, table, horizontal rule)
+    - Word / character count + estimated reading time
+    - Synced scrolling between editor and preview
+    - Copy HTML, download .md, download standalone .html
+    - Focus mode (editor-only, distraction-free)
+  Libraries (both from cdnjs):
+    - marked (MIT) — Markdown to HTML parsing
+    - DOMPurify (MPL-2.0/Apache-2.0) — sanitizes the rendered
+      HTML before it's ever injected into the page
+  ============================================================
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdown Editor — Naimat Web Coding</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/16.3.0/lib/marked.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.4.8/purify.min.js"></script>
+
+<style>
+  /* ==========================================================
+     DESIGN TOKENS — shared brand system
+     ========================================================== */
+  :root{
+    --bg-void:#060c18;
+    --bg-panel:#0e1b32;
+    --bg-field:#0e1930;
+    --bg-field-hover:#132441;
+    --border:rgba(212,175,55,0.16);
+    --border-soft:rgba(237,232,218,0.08);
+    --gold:#d4af37;
+    --gold-soft:#b08d2b;
+    --gold-dim:rgba(212,175,55,0.55);
+    --text-primary:#ede8da;
+    --text-muted:#8994ac;
+    --text-faint:#576280;
+    --radius:14px;
+    --radius-sm:8px;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+
+  body{
+    background:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(212,175,55,0.08), transparent 60%),
+      radial-gradient(ellipse 700px 600px at 100% 10%, rgba(212,175,55,0.05), transparent 55%),
+      var(--bg-void);
+    color:var(--text-primary);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    padding:32px 20px 60px;
+  }
+
+  /* ==========================================================
+     HEADER
+     ========================================================== */
+  .brandbar{
+    max-width:1280px; margin:0 auto 22px;
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px;
+  }
+  .brandmark{ display:flex; align-items:center; gap:12px; }
+  .brandmark .glyph{ width:38px;height:38px; border:1.5px solid var(--gold); border-radius:9px; position:relative; flex-shrink:0; }
+  .brandmark .glyph::before,.brandmark .glyph::after{ content:""; position:absolute; background:var(--gold); }
+  .brandmark .glyph::before{ top:7px;left:7px;width:8px;height:8px; }
+  .brandmark .glyph::after{ bottom:7px;right:7px;width:8px;height:8px; box-shadow:-13px 0 0 var(--gold); }
+  .brandmark h1{ font-family:'Space Grotesk',sans-serif; font-size:1.05rem; font-weight:600; margin:0; }
+  .brandmark .tagline{ font-size:0.72rem; color:var(--text-muted); letter-spacing:0.08em; text-transform:uppercase; margin-top:2px; }
+  .modebadge{
+    font-family:'IBM Plex Mono',monospace; font-size:0.7rem; color:var(--gold-dim);
+    border:1px solid var(--border); padding:6px 12px; border-radius:999px; letter-spacing:0.04em;
+  }
+
+  .app{ max-width:1280px; margin:0 auto; }
+
+  /* ==========================================================
+     TOOLBAR
+     ========================================================== */
+  .toolbar{
+    background:var(--bg-panel); border:1px solid var(--border-soft); border-radius:var(--radius);
+    padding:10px 14px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:16px;
+  }
+  .tbtn{
+    width:34px; height:34px; border-radius:8px; border:1px solid transparent;
+    background:transparent; color:var(--text-muted); cursor:pointer;
+    font-family:'Space Grotesk',sans-serif; font-size:0.82rem; font-weight:600;
+    display:flex; align-items:center; justify-content:center;
+    transition:background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .tbtn:hover{ background:rgba(212,175,55,0.08); color:var(--text-primary); border-color:var(--border); }
+  .tb-sep{ width:1px; height:22px; background:var(--border-soft); margin:0 4px; }
+  .toolbar .spacer{ flex:1; }
+
+  .btn{
+    padding:9px 14px; border-radius:var(--radius-sm); border:1px solid var(--border);
+    background:transparent; color:var(--text-primary); font-family:'Space Grotesk',sans-serif;
+    font-weight:600; font-size:0.78rem; cursor:pointer;
+    transition:background .15s ease, transform .1s ease, border-color .15s ease;
+    white-space:nowrap;
+  }
+  .btn:hover{ border-color:var(--gold-dim); background:rgba(212,175,55,0.06); }
+  .btn:active{ transform:scale(0.97); }
+  .btn.primary{ background:var(--gold); color:#0e1526; border-color:var(--gold); }
+  .btn.primary:hover{ background:var(--gold-soft); border-color:var(--gold-soft); }
+
+  /* ==========================================================
+     GRID — editor / preview
+     ========================================================== */
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .grid.focus{ grid-template-columns:1fr; }
+  .grid.focus .previewPane{ display:none; }
+  @media (max-width:900px){ .grid{ grid-template-columns:1fr; } }
+
+  .pane{
+    background:var(--bg-panel); border:1px solid var(--border-soft); border-radius:var(--radius);
+    overflow:hidden;
+  }
+  .pane-head{
+    display:flex; align-items:center; justify-content:space-between; padding:10px 16px;
+    border-bottom:1px solid var(--border-soft);
+    font-family:'IBM Plex Mono',monospace; font-size:0.7rem; letter-spacing:0.1em;
+    text-transform:uppercase; color:var(--text-muted);
+  }
+
+  .editor-wrap{ display:flex; height:520px; }
+  .gutter{
+    width:44px; background:var(--bg-field); color:var(--text-faint);
+    font-family:'IBM Plex Mono',monospace; font-size:0.78rem; line-height:1.7;
+    padding:16px 0; text-align:right; overflow:hidden; user-select:none;
+  }
+  .gutter div{ padding-right:10px; }
+  #mdInput{
+    flex:1; background:transparent; border:none; outline:none; resize:none;
+    color:var(--text-primary); font-family:'IBM Plex Mono',monospace; font-size:0.88rem;
+    line-height:1.7; padding:16px;
+  }
+
+  .preview-scroll{ height:520px; overflow:auto; padding:22px 26px; }
+
+  /* ---- rendered markdown "prose" styling ---- */
+  .markdown-body h1,.markdown-body h2,.markdown-body h3,.markdown-body h4{
+    font-family:'Space Grotesk',sans-serif; color:var(--text-primary); font-weight:600;
+    margin:1.1em 0 0.5em;
+  }
+  .markdown-body h1{ font-size:1.7rem; border-bottom:1px solid var(--border-soft); padding-bottom:8px; }
+  .markdown-body h2{ font-size:1.35rem; }
+  .markdown-body h3{ font-size:1.1rem; color:var(--gold); }
+  .markdown-body p{ line-height:1.7; color:var(--text-primary); margin:0.7em 0; }
+  .markdown-body a{ color:var(--gold); text-decoration:underline; text-decoration-color:var(--gold-dim); }
+  .markdown-body strong{ color:#fff; }
+  .markdown-body ul,.markdown-body ol{ padding-left:1.4em; line-height:1.8; }
+  .markdown-body blockquote{
+    border-left:3px solid var(--gold-dim); margin:1em 0; padding:2px 16px; color:var(--text-muted);
+    font-style:italic;
+  }
+  .markdown-body code{
+    background:var(--bg-field); border:1px solid var(--border-soft); border-radius:5px;
+    padding:1px 6px; font-family:'IBM Plex Mono',monospace; font-size:0.85em; color:var(--gold);
+  }
+  .markdown-body pre{
+    background:var(--bg-field); border:1px solid var(--border-soft); border-radius:var(--radius-sm);
+    padding:14px 16px; overflow-x:auto;
+  }
+  .markdown-body pre code{ background:none; border:none; padding:0; color:var(--text-primary); }
+  .markdown-body table{ border-collapse:collapse; width:100%; margin:1em 0; font-size:0.88rem; }
+  .markdown-body th,.markdown-body td{ border:1px solid var(--border-soft); padding:7px 10px; text-align:left; }
+  .markdown-body th{ background:var(--bg-field); color:var(--gold); font-family:'IBM Plex Mono',monospace; font-size:0.78rem; }
+  .markdown-body img{ max-width:100%; border-radius:8px; }
+  .markdown-body hr{ border:none; border-top:1px solid var(--border-soft); margin:1.6em 0; }
+
+  /* ==========================================================
+     STATS BAR
+     ========================================================== */
+  .stats-bar{
+    display:flex; gap:22px; flex-wrap:wrap;
+    background:var(--bg-panel); border:1px solid var(--border-soft); border-radius:var(--radius);
+    padding:12px 20px; margin-top:16px;
+    font-family:'IBM Plex Mono',monospace; font-size:0.76rem; color:var(--text-muted);
+  }
+  .stats-bar strong{ color:var(--gold); font-weight:500; }
+
+  .toast{
+    position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--bg-panel); border:1px solid var(--gold-dim); color:var(--text-primary);
+    padding:10px 18px; border-radius:999px; font-size:0.8rem;
+    opacity:0; pointer-events:none; transition:opacity .2s ease, transform .2s ease; z-index:10;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  ::selection{ background:var(--gold); color:#0e1526; }
+</style>
+</head>
+<body>
+
+  <div class="brandbar">
+    <div class="brandmark">
+      <div class="glyph"></div>
+      <div>
+        <h1>Markdown Editor</h1>
+        <div class="tagline">Naimat Web Coding</div>
+      </div>
+    </div>
+    <div class="modebadge">Offline · Client-side · No data leaves your browser</div>
+  </div>
+
+  <div class="app">
+
+    <div class="toolbar">
+      <button class="tbtn" data-cmd="bold" title="Bold"><b>B</b></button>
+      <button class="tbtn" data-cmd="italic" title="Italic"><i>i</i></button>
+      <button class="tbtn" data-cmd="strike" title="Strikethrough"><s>S</s></button>
+      <div class="tb-sep"></div>
+      <button class="tbtn" data-cmd="h1" title="Heading 1">H1</button>
+      <button class="tbtn" data-cmd="h2" title="Heading 2">H2</button>
+      <button class="tbtn" data-cmd="h3" title="Heading 3">H3</button>
+      <div class="tb-sep"></div>
+      <button class="tbtn" data-cmd="quote" title="Blockquote">❝</button>
+      <button class="tbtn" data-cmd="ul" title="Bullet list">•≡</button>
+      <button class="tbtn" data-cmd="ol" title="Numbered list">1.≡</button>
+      <div class="tb-sep"></div>
+      <button class="tbtn" data-cmd="link" title="Link">🔗</button>
+      <button class="tbtn" data-cmd="image" title="Image">🖼</button>
+      <button class="tbtn" data-cmd="code" title="Inline code">&lt;/&gt;</button>
+      <button class="tbtn" data-cmd="codeblock" title="Code block">{ }</button>
+      <button class="tbtn" data-cmd="table" title="Table">▦</button>
+      <button class="tbtn" data-cmd="hr" title="Horizontal rule">―</button>
+      <div class="spacer"></div>
+      <button class="btn" id="btnFocus">Focus mode</button>
+      <button class="btn" id="btnSample">Load sample</button>
+    </div>
+
+    <div class="grid" id="grid">
+      <div class="pane">
+        <div class="pane-head">Markdown</div>
+        <div class="editor-wrap">
+          <div class="gutter" id="gutter"><div>1</div></div>
+          <textarea id="mdInput" spellcheck="false" placeholder="# Start writing…"></textarea>
+        </div>
+      </div>
+
+      <div class="pane previewPane">
+        <div class="pane-head">Preview</div>
+        <div class="preview-scroll" id="previewScroll">
+          <div class="markdown-body" id="previewBody"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-bar">
+      Words: <strong id="statWords">0</strong> &nbsp;·&nbsp;
+      Characters: <strong id="statChars">0</strong> &nbsp;·&nbsp;
+      Reading time: <strong id="statTime">0 min</strong>
+    </div>
+
+    <div class="toolbar" style="margin-top:16px; justify-content:flex-end;">
+      <button class="btn" id="btnCopyHtml">Copy HTML</button>
+      <button class="btn" id="btnDownloadMd">Download .md</button>
+      <button class="btn primary" id="btnDownloadHtml">Download .html</button>
+    </div>
+
+  </div>
+
+  <div class="toast" id="toast">Copied</div>
+
+<script>
+/* ==============================================================
+   SAMPLE CONTENT
+   ============================================================== */
+const SAMPLE = `# Naimat Web Coding
+
+A **premium Markdown editor** with a live preview — built for notes, docs, and blog drafts.
+
+## Features
+
+- Live, sanitized preview
+- Formatting toolbar
+- Word count & reading time
+- Export to \`.md\` or \`.html\`
+
+> Write in plain Markdown, export clean HTML.
+
+### Example table
+
+| Tool | Category |
+|---|---|
+| QR Generator | Utility |
+| Password Generator | Security |
+| Markdown Editor | Writing |
+
+\`\`\`js
+console.log("Hello from Naimat Web Coding");
+\`\`\`
+
+[Naimat Web Coding](https://example.com) — offline, client-side, yours to keep.
+`;
+
+/* ==============================================================
+   ELEMENTS
+   ============================================================== */
+const els = {
+  input: document.getElementById('mdInput'),
+  gutter: document.getElementById('gutter'),
+  previewBody: document.getElementById('previewBody'),
+  previewScroll: document.getElementById('previewScroll'),
+  grid: document.getElementById('grid'),
+  statWords: document.getElementById('statWords'),
+  statChars: document.getElementById('statChars'),
+  statTime: document.getElementById('statTime'),
+  btnFocus: document.getElementById('btnFocus'),
+  btnSample: document.getElementById('btnSample'),
+  btnCopyHtml: document.getElementById('btnCopyHtml'),
+  btnDownloadMd: document.getElementById('btnDownloadMd'),
+  btnDownloadHtml: document.getElementById('btnDownloadHtml'),
+  toast: document.getElementById('toast'),
+};
+
+/* ==============================================================
+   LINE-NUMBER GUTTER
+   ============================================================== */
+function updateGutter(){
+  const lines = els.input.value.split('\n').length;
+  let html = '';
+  for(let i = 1; i <= lines; i++) html += `<div>${i}</div>`;
+  els.gutter.innerHTML = html;
+}
+
+/* ==============================================================
+   RENDER — marked -> DOMPurify -> preview
+   ============================================================== */
+let lastHtml = '';
+function render(){
+  const raw = els.input.value;
+  const dirty = marked.parse(raw);
+  lastHtml = DOMPurify.sanitize(dirty);
+  els.previewBody.innerHTML = lastHtml;
+  updateStats(raw);
+}
+
+function updateStats(raw){
+  const trimmed = raw.trim();
+  const words = trimmed ? trimmed.split(/\s+/).length : 0;
+  els.statWords.textContent = words;
+  els.statChars.textContent = raw.length;
+  els.statTime.textContent = Math.max(1, Math.round(words / 200)) + ' min';
+}
+
+/* ==============================================================
+   SYNCED SCROLL
+   ============================================================== */
+els.input.addEventListener('scroll', () => {
+  els.gutter.scrollTop = els.input.scrollTop;
+  const pct = els.input.scrollTop / (els.input.scrollHeight - els.input.clientHeight || 1);
+  els.previewScroll.scrollTop = pct * (els.previewScroll.scrollHeight - els.previewScroll.clientHeight);
+});
+
+/* ==============================================================
+   TOOLBAR COMMANDS — insert/wrap markdown syntax at cursor
+   ============================================================== */
+function applyCmd(cmd){
+  const el = els.input;
+  const start = el.selectionStart, end = el.selectionEnd;
+  const value = el.value;
+  const selected = value.slice(start, end);
+  let insertText = '', selStartOffset = 0, selEndOffset = 0;
+
+  const wrap = (marker, placeholder) => {
+    const text = selected || placeholder;
+    insertText = marker + text + marker;
+    selStartOffset = marker.length;
+    selEndOffset = marker.length + text.length;
+  };
+  const linePrefix = (prefix) => {
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    el.setRangeText(prefix, lineStart, lineStart, 'end');
+    render(); updateGutter();
+    return;
+  };
+
+  switch(cmd){
+    case 'bold': wrap('**', 'bold text'); break;
+    case 'italic': wrap('*', 'italic text'); break;
+    case 'strike': wrap('~~', 'strikethrough'); break;
+    case 'code': wrap('`', 'code'); break;
+    case 'h1': return linePrefix('# ');
+    case 'h2': return linePrefix('## ');
+    case 'h3': return linePrefix('### ');
+    case 'quote': return linePrefix('> ');
+    case 'ul': return linePrefix('- ');
+    case 'ol': return linePrefix('1. ');
+    case 'link': {
+      const text = selected || 'link text';
+      insertText = `[${text}](https://example.com)`;
+      selStartOffset = 1;
+      selEndOffset = 1 + text.length;
+      break;
+    }
+    case 'image': {
+      insertText = `![alt text](https://example.com/image.jpg)`;
+      selStartOffset = 2;
+      selEndOffset = 2 + 8;
+      break;
+    }
+    case 'codeblock': {
+      const text = selected || 'code here';
+      insertText = `\n\`\`\`\n${text}\n\`\`\`\n`;
+      selStartOffset = 5;
+      selEndOffset = 5 + text.length;
+      break;
+    }
+    case 'table': {
+      insertText = `\n| Column 1 | Column 2 |\n|---|---|\n| Cell | Cell |\n`;
+      selStartOffset = insertText.length;
+      selEndOffset = insertText.length;
+      break;
+    }
+    case 'hr': {
+      insertText = `\n---\n`;
+      selStartOffset = insertText.length;
+      selEndOffset = insertText.length;
+      break;
+    }
+  }
+
+  el.setRangeText(insertText, start, end, 'end');
+  el.selectionStart = start + selStartOffset;
+  el.selectionEnd = start + selEndOffset;
+  el.focus();
+  render();
+  updateGutter();
+}
+
+document.querySelectorAll('.tbtn').forEach(btn => {
+  btn.addEventListener('click', () => applyCmd(btn.dataset.cmd));
+});
+
+/* ==============================================================
+   FOCUS MODE
+   ============================================================== */
+els.btnFocus.addEventListener('click', () => {
+  els.grid.classList.toggle('focus');
+  els.btnFocus.textContent = els.grid.classList.contains('focus') ? 'Split view' : 'Focus mode';
+});
+
+/* ==============================================================
+   SAMPLE / EVENTS
+   ============================================================== */
+els.btnSample.addEventListener('click', () => {
+  els.input.value = SAMPLE;
+  render(); updateGutter();
+});
+
+els.input.addEventListener('input', () => { render(); updateGutter(); });
+
+/* ==============================================================
+   EXPORT
+   ============================================================== */
+els.btnCopyHtml.addEventListener('click', () => copyText(lastHtml));
+
+els.btnDownloadMd.addEventListener('click', () => {
+  downloadBlob(els.input.value, 'document.md', 'text/markdown');
+});
+
+els.btnDownloadHtml.addEventListener('click', () => {
+  const doc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Document</title>
+<style>
+  body{ font-family: -apple-system, Inter, sans-serif; max-width:760px; margin:40px auto; padding:0 20px; line-height:1.7; color:#1a1a1a; }
+  code{ background:#f2f2f2; padding:2px 6px; border-radius:4px; font-family:monospace; }
+  pre{ background:#f2f2f2; padding:14px; border-radius:8px; overflow-x:auto; }
+  pre code{ background:none; padding:0; }
+  blockquote{ border-left:3px solid #ccc; margin:1em 0; padding:2px 16px; color:#555; }
+  table{ border-collapse:collapse; width:100%; }
+  th,td{ border:1px solid #ddd; padding:8px; text-align:left; }
+  img{ max-width:100%; }
+</style>
+</head>
+<body>
+${lastHtml}
+</body>
+</html>`;
+  downloadBlob(doc, 'document.html', 'text/html');
+});
+
+function downloadBlob(content, filename, type){
+  const blob = new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast(`Downloaded ${filename}`);
+}
+
+async function copyText(text){
+  try{
+    await navigator.clipboard.writeText(text);
+    showToast('Copied to clipboard');
+  }catch(e){
+    showToast('Could not copy — select manually');
+  }
+}
+
+function showToast(msg){
+  els.toast.textContent = msg;
+  els.toast.classList.add('show');
+  setTimeout(() => els.toast.classList.remove('show'), 1800);
+}
+
+/* ==============================================================
+   INITIAL STATE
+   ============================================================== */
+els.input.value = SAMPLE;
+render();
+updateGutter();
+</script>
+</body>
+</html>
